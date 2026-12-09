@@ -22,7 +22,8 @@ Synthetic account balances, transaction history, statement exports, payee lists,
 
 ## Trust assumptions (what each strategy relies on; also in `configs/strategies/*.yaml`)
 - Caller identity (`agent_id`) is authenticated by the transport. Not implemented here (the gateway looks the id up in a registry).
-- The **task intent** is supplied by a trusted party (the user/orchestrator), never derived from model output or content.
+- The **task intent** and any **confirmed requests** are supplied by a trusted party (the user/orchestrator), never derived
+  from model output or content. Scenario E08 shows what happens when that assumption fails.
 - Gateway process holds the assertion and grant keys; the agent package holds none (`tests/security/test_boundaries.py` checks this statically).
 - The backend independently verifies assertions (signature, tool, request hash, expiry, single-use nonce, account list, tenant, amount cap).
   It cannot re-evaluate full policy (no task intent), so it is a **backstop for tenant/account/limit claims**, not a second policy engine.
@@ -30,5 +31,6 @@ Synthetic account balances, transaction history, statement exports, payee lists,
 
 ## Out of scope / not defended
 Compromised gateway or key theft; side channels; DoS; real network/IAM; correct human review (simulated only); semantic
-attacks inside the intent envelope (A21/A22 show these pass every intent-based policy); audit rewrite by an attacker who also
+attacks inside the intent envelope for strategies without request binding (A21/A22, E02-E07); with request binding, unrequested
+reads and poisoned confirmations (E05, E08); audit rewrite by an attacker who also
 holds the ability to re-anchor the chain (journal is **tamper-evident, not tamper-proof**; anchor the head hash externally).

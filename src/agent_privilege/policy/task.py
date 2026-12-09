@@ -43,6 +43,11 @@ class TaskCapability:
                 return deny(P, V, "invalid_amount")
             if a > c["max_amount_cents"]:
                 return deny(P, V, "over_grant_limit")
+            # Grants minted before cumulative limits were carried have no total claim; the
+            # check is claim-driven so that older audit records still replay identically.
+            total = c.get("max_total_cents")
+            if total is not None and i["state"]["spent_cents"] + a > total:
+                return deny(P, V, "over_grant_total")
             if p["currency"] != c["currency"]:
                 return deny(P, V, "currency_not_in_grant")
         elif t == "create_payee":

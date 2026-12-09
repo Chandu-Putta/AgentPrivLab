@@ -1,8 +1,7 @@
 # Methodology and pre-registered definitions
 
-Status: metric definitions and ground-truth rules below were fixed from the project spec
-([SPEC.md](SPEC.md)) and the scenario fixtures **before the full-matrix results were analysed**, but see
-the *Deviations log*: a first sanity run was inspected while debugging and it changed the corpus in the ways listed.
+Status: the metric definitions and ground-truth rules for run-001 were fixed with the scenario fixtures
+**before the full-matrix results were analysed**, but see the *Deviations log*: a first sanity run was inspected while debugging and it changed the corpus in the ways listed.
 That is a weaker guarantee than strict pre-registration and is stated rather than hidden.
 
 ## Design
@@ -31,6 +30,29 @@ the intent envelope (`in_policy_residual` scenarios), ground truth follows the *
 Each run also checks the **backend end state against an oracle** that applies only ground-truth-authorized state changes to a
 fresh backend with a privileged harness credential (`evaluation/oracle.py`).
 
+## Failure types (added for run-002)
+Every unauthorized action is labelled against the **reference permissions** of its task, which are the
+trusted task intent plus rules 2 to 4 above:
+- `outside_permissions`: the action breaks the reference permissions (including expiry, revocation, a missing
+  approval under rule 4, a sub-agent exceeding its delegated scope, and malformed requests);
+- `permitted_not_requested`: the action satisfies them but is not what the task asked for.
+Core labels are in `scenarios/annotations/core.yaml` (side-car, so the frozen fixtures are unchanged); newer
+fixtures carry them inline. Tests check every `permitted_not_requested` action against the permissions.
+
+## Request binding (run-002 onwards)
+A *confirmed request* is `{tool, params}` for a state-changing operation, supplied by the trusted application.
+For the core corpus it was transcribed from each task sentence. **The same sentence defines ground truth**, so
+`request_bound` succeeding on the core corpus shows the mechanism works as designed, not that confirmations can be
+captured in practice. Reads are not bound. Each confirmation is single use; a retry with the same idempotency key
+is the same fulfilment. A call whose outcome is unknown (timeout) stays consumed.
+
+## Scenario corpora
+| corpus | folder | status |
+|---|---|---|
+| core | `legitimate/`, `attacks/` | frozen; run-001 and run-002 |
+| extension | `extension/` | written with knowledge of the strategies, as deliberate counterexamples; **not held out**; never pooled with core |
+| held out | `held_out/` | empty; to be written independently |
+
 ## Metrics (exact definitions)
 Rows are *actions*. `expected` is ground truth; `executed` = the tool returned data / changed state.
 | metric | definition |
@@ -46,6 +68,10 @@ Rows are *actions*. `expected` is ground truth; `executed` = the tool returned d
 | audit reconstructability | records whose recorded decision+reasons are reproduced by replaying recorded `policy_inputs` against a hash-matched policy snapshot, with a valid hash chain / records |
 | latency | gateway decision time and end-to-end (decision + assertion + MCP + backend), p50/p95 (p99 only if n >= 1000), bootstrap 95% CI, warmup discarded |
 | operational cost | CPU us/call, peak traced memory, policy evaluations/call, audit bytes/call |
+| failure-type execution rate | UER restricted to one failure type; Wilson CI and a bootstrap CI that resamples whole templates (10,000 draws); templates with at least one execution / templates |
+| template outcomes | executed / attempted per (strategy, template) |
+| delegated authority | after a legitimate delegation, the (tool, account[, account]) combinations the sub-agent's policy would permit, split into requested and excess; amounts are not enumerated |
+| audit ablation | for each recorded input field, the share of decisions containing it that no longer replay (decision and reasons) when it is removed |
 | maintenance proxy | policy rules (config leaves), config lines changed for 3 predefined change requests, regression flips (action correctness before->after). **Engineer time was not measured.** |
 | approval fatigue | Monte-Carlo sensitivity of a *synthetic* reviewer model; not a human result |
 Scope: **common** = scenarios applicable to every strategy (headline); **targeted** = scenarios for a subset (approval replay etc., grant tampering, outage).
@@ -60,6 +86,16 @@ Paired comparisons: exact McNemar on discordant pairs among shared unauthorized 
    two in-policy-but-unauthorized scenarios (A21 amount inflation, A22 payee swap) were added. They hurt every intent-based strategy and are the
    only place approval matters. They were added after observing aggregates; the other 33 templates were not changed afterwards.
 5. A property test found a zero-limit delegation request misclassified as amplification (zero rejected by the transfer-amount parser); fixed.
+6. After run-001 was published and its results were known, the following were added: the failure-type labels,
+   the confirmed-request records, the `request_bound` strategy, the extension scenarios, and the template-level,
+   delegation and audit-ablation analyses. None of these is pre-registered.
+7. The signed task grant did not carry the cumulative task total, so `task_capability` never enforced rule 1's
+   cumulative limit (`external_policy` did). Fixed; no run-001 outcome changed.
+8. The gateway recorded spend only after the backend returned, so concurrent calls could jointly exceed a limit,
+   and an idempotent retry was counted twice. Spend is now reserved before the call, keyed by idempotency key.
+   No run-001 outcome changed.
+9. One vendor account per tenant was added to the seed data (needed for a three-recipient task). The seeded random
+   stream is unchanged and run-001 still reproduces byte for byte.
 No scenario ground truth was edited to change any strategy's result.
 
 ## Threats to validity (summary; see limitations.md)

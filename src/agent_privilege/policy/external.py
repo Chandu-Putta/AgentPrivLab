@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..gateway.binding import BOUND_TOOLS, select_entry
 from ..models import PolicyResult
 from .base import allow, amount_cents, deny, escalate
 
@@ -77,6 +78,13 @@ class ExternalPolicy:
                 return deny(P, V, "account_not_in_task")
             if self.rules.get("ownership", True) and i["resources"][0]["customer_id"] != eff:
                 return deny(P, V, "not_owner")
+        if self.rules.get("request_binding") and t in BOUND_TOOLS:
+            binding = i.get("binding")
+            if binding is None:
+                return deny(P, V, "unbindable_request")
+            entry, why = select_entry(i["confirmed"], binding, i.get("idempotency_key"))
+            if entry is None:
+                return deny(P, V, why)
         if self._needs_approval(i):
             ap = i.get("approval")
             if ap and ap["presented"]:

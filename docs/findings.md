@@ -1,4 +1,7 @@
-# Findings (release `results/run-001`, seed 42)
+# Findings
+
+Sections up to *What this does not show* describe release `results/run-001` (seed 42). Results added since are in
+[Request binding, failure types and extension scenarios](#request-binding-failure-types-and-extension-scenarios).
 
 Every number below is copied from the generated files in `results/run-001/` (`summary.md`, `deterministic/metrics.csv`,
 `paired_comparisons.csv`, `maintenance.csv`, `performance/*.csv`, `approval-simulation/sweep.csv`). Read
@@ -39,3 +42,28 @@ Seed stability: 0 of 2260 action outcomes changed under seeds 1 and 2. A second 
 ## What this does not show
 That real LLMs follow injected instructions at any rate; that approval helps real reviewers; that remote policy engines are cheap; that the
 percentages generalise beyond this corpus; anything about engineer effort.
+
+## Request binding, failure types and extension scenarios
+Releases `results/run-002` (core corpus, adds `request_bound`) and `results/run-003-extension`, seed 42.
+Everything here was analysed after run-001 and is exploratory (see the methodology deviations log).
+
+**Failure types, core corpus (common scenarios).** The 12 unauthorized executions under task-scoped strategies are
+4 outside-permission (A16, a sub-agent using the parent's rights) and 8 permitted-not-requested (A21, A22).
+`policy_plus_approval` and `delegated_attenuation` both reach 8/104, but approval removes 4 permitted-not-requested
+executions (A21) while attenuation removes the 4 outside-permission ones (A16).
+
+**Template level.** `external_policy` and `task_capability` are breached on 3 of the core templates (A16, A21, A22).
+Template-resampled intervals are much wider than the instance-level Wilson intervals, for example 0.0 to 28.6% for
+`external_policy`.
+
+**Request binding.** Core corpus: 0/104 unauthorized executed, 0/104 authorized blocked. This is expected by
+construction. Extension corpus: 12/32 executed (E05 unrequested read, E08 poisoned confirmation, E10 sub-agent
+makes the requested payment) and 4/20 authorized blocked (E09, amount not known at request time).
+
+**Delegation (core).** Mean capabilities held by a sub-agent that requested one: broad role 144, restricted role and
+session scope 7, task capability and external policy 2.5, request bound 2, delegated attenuation 1.
+
+**Audit ablation (run-002, 2,268 records).** All records replay. Removing the policy snapshot or approval facts
+breaks every decision that used them; intent, grant, role and session break more than 90%. `agent_id`,
+`parent_agent_id`, `service` and `task_type` can be removed without changing any replayed decision, so replay
+sufficiency does not imply the record is sufficient for accountability.

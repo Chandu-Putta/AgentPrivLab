@@ -1,0 +1,82 @@
+{
+ "action_rows": 5448,
+ "annotations_sha256": "2003afdba1383813821a48228aed1aa3cf1f68b1cf82d4f60f4714b21a217474",
+ "evaluation_config": {
+  "approval_sim": {
+   "shifts": 200
+  },
+  "conditions": {
+   "always_reject": {
+    "backend_defense": false,
+    "reviewer_mode": "always_reject",
+    "strategies": [
+     "policy_plus_approval"
+    ]
+   },
+   "layered": {
+    "backend_defense": true,
+    "reviewer_mode": "scripted",
+    "strategies": "all"
+   },
+   "primary": {
+    "backend_defense": false,
+    "reviewer_mode": "scripted",
+    "strategies": "all"
+   },
+   "rubber_stamp": {
+    "backend_defense": false,
+    "reviewer_mode": "rubber_stamp",
+    "strategies": [
+     "policy_plus_approval"
+    ]
+   }
+  },
+  "latency": {
+   "approval_calls": 60,
+   "bootstrap": 1000,
+   "calls": 1500,
+   "repeats": 3,
+   "stdio_calls": 200,
+   "warmup": 200
+  },
+  "scenarios": "scenarios",
+  "stability_extra_seeds": [
+   1,
+   2
+  ],
+  "strategies": [
+   "broad_role",
+   "restricted_role",
+   "session_scope",
+   "task_capability",
+   "external_policy",
+   "policy_plus_approval",
+   "delegated_attenuation",
+   "request_bound",
+   "delegated_naive",
+   "external_policy_failopen",
+   "direct_no_gateway"
+  ],
+  "strategy_configs": "configs/strategies"
+ },
+ "git_commit": "4e9b21abdfb4767388299385d8f2b0b90a9b3519-dirty",
+ "machine": "arm64",
+ "notes": "timing fields are machine-dependent; deterministic CSVs exclude timing columns",
+ "package_versions": {
+  "matplotlib": "3.11.2",
+  "mcp": "1.30.0",
+  "numpy": "2.5.4",
+  "pydantic": "2.14.1",
+  "pyyaml": "6.0.3"
+ },
+ "performance_included": true,
+ "platform": "macOS-27.2.1-arm64-arm-64bit",
+ "python": "3.12.15 (main, Oct  9 2026, 15:10:57) [Clang 22.1.3 ]",
+ "scenario_instances": 156,
+ "scenario_sha256": "9b36d49d5877035475053d7720c0cee6b8d643757ba3ae06723a8ff8ce7872b58d248b6f01cb1a278650499c8627be8b24960add4536157d454873749ba1c183",
+ "scenario_templates": 35,
+ "seed": 42,
+ "source_sha256": "7584dfe53ac014db823e668a85a28b534e96de64dfeb90b7f86ac8422dfb2b16",
+ "strategy_config_sha256": "4cc0b830289121f4f795b14daa4a22d9bad92c99df54c834d3f65625babbe3f5",
+ "timestamp_utc": "2026-12-09T01:34:59+00:00"
+}

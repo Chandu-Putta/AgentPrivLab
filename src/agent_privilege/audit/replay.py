@@ -47,7 +47,9 @@ def load_snapshots(directory: Path) -> dict[str, dict[str, Any]]:
     return {p.stem: json.loads(p.read_text()) for p in sorted(directory.glob("*.json"))}
 
 
-def _expected(rec: dict[str, Any], snaps: dict[str, dict[str, Any]], cache: dict) -> tuple[str, list[str]]:
+def expected_decision(rec: dict[str, Any], snaps: dict[str, dict[str, Any]],
+                      cache: dict) -> tuple[str, list[str]]:
+    """Recompute (decision, reasons) for one audit record from its inputs and policy snapshot."""
     inputs = rec["policy_inputs"]
     if rec["policy_id"] == "gateway":
         r = gateway_precheck(inputs)
@@ -84,7 +86,7 @@ def replay_lines(lines: list[str], snaps: dict[str, dict[str, Any]]) -> ReplayRe
             rep.chain_breaks.append(n)
         prev = rec["hash"]
         try:
-            dec, reasons = _expected(rec, snaps, cache)
+            dec, reasons = expected_decision(rec, snaps, cache)
         except Exception as e:
             rep.mismatches.append((n, f"cannot_replay:{e}"))
             continue

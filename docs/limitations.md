@@ -16,3 +16,10 @@
 9. **Backend backstop is narrow** (tenant/account/limit/replay). It cannot catch in-tenant semantic abuse.
 10. Identity authentication, key management/rotation, and real revocation distribution are simulated or absent.
 11. Single machine, Python 3.12.15, one platform; no cross-platform runs. SQLite single connection serialises transfers; this is not a scalability test.
+12. **Request binding is evaluated under its best case on the core corpus.** Confirmed requests were transcribed from
+    the same task text that defines ground truth. The capture and display of confirmations is not built or tested.
+13. **Extension scenarios are not held out.** They were written after the strategies, to expose specific limits. Their
+    percentages describe that selection only.
+14. **Delegation probing** enumerates tool and account combinations, not amounts, over two delegation templates (core).
+15. **Targeted scenarios** (approval replay, grant tampering, policy outage) do not run `request_bound`. Its behaviour
+    during a policy outage has not been measured.

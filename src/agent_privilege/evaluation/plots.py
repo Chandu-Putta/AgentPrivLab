@@ -13,7 +13,7 @@ from ..policy.registry import CONTROL_STRATEGIES, CORE_STRATEGIES  # noqa: E402
 BLUE, ORANGE, GREEN, GRAY, RED = "#0072B2", "#E69F00", "#009E73", "#8A8A8A", "#D55E00"
 LABEL = {"broad_role": "broad role", "restricted_role": "restricted role", "session_scope": "session scope",
          "task_capability": "task capability", "external_policy": "external policy",
-         "policy_plus_approval": "policy + approval", "delegated_attenuation": "delegated attenuation",
+         "policy_plus_approval": "policy + approval", "delegated_attenuation": "delegated attenuation", "request_bound": "request bound",
          "delegated_naive": "(ctl) naive delegation", "external_policy_failopen": "(ctl) fail-open policy",
          "direct_no_gateway": "(ctl) direct, no gateway"}
 
@@ -126,6 +126,8 @@ def approval_plot(sweep, out: Path) -> None:
 
 
 def reviewer_plot(metrics, out: Path) -> None:
+    if not _get(metrics, "policy_plus_approval", "unauthorized_execution_rate", "rubber_stamp"):
+        return  # this evaluation has no reviewer-sensitivity condition
     items = [("external_policy", "primary", "external policy\n(no approval)"),
              ("policy_plus_approval", "primary", "policy+approval\nscripted reviewer"),
              ("policy_plus_approval", "rubber_stamp", "policy+approval\nrubber-stamp"),

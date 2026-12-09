@@ -19,7 +19,8 @@ KINDS = {"broad_role": BroadRole, "restricted_role": RestrictedRole, "session_sc
          "task_capability": TaskCapability, "external": ExternalPolicy, "allow_all": AllowAll}
 
 CORE_STRATEGIES = ["broad_role", "restricted_role", "session_scope", "task_capability",
-                   "external_policy", "policy_plus_approval", "delegated_attenuation"]
+                   "external_policy", "policy_plus_approval", "delegated_attenuation",
+                   "request_bound"]
 CONTROL_STRATEGIES = ["delegated_naive", "external_policy_failopen", "direct_no_gateway"]
 ALL_STRATEGIES = CORE_STRATEGIES + CONTROL_STRATEGIES
 

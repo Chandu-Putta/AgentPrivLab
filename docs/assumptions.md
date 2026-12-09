@@ -16,3 +16,7 @@
 | 12 | `direct_no_gateway` is an allow-all control with a broad service credential (no audit, no policy). | Unmediated baseline. Equals `broad_role` on policy outcomes by construction; differs in audit/latency only. |
 | 13 | The audit journal stores `policy_inputs` (redacting contact values) so decisions can be replayed. | Minimises PII; params are hashed separately. |
 | 14 | Argparse CLI instead of Typer. | Fewer dependencies. |
+| 15 | `request_bound` = `external_policy` + binding, with the same credential-forwarding delegation. | Isolates the effect of binding; it therefore does not narrow a sub-agent's reads or stop it making the confirmed payment. |
+| 16 | Only state changes and statement exports are bound; reads are not. | Users rarely confirm individual reads. Unrequested reads remain possible (E05). |
+| 17 | Spend and confirmations are reserved before the backend call, released only on a definite failure. | Concurrent calls cannot jointly exceed a limit; an unknown outcome fails closed until retried with the same key. |
+| 18 | Contact values are bound and logged as SHA-256 digests. | Avoids logging personal data. A digest of a guessable value is not anonymisation. |

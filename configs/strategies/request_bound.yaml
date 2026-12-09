@@ -1,0 +1,7 @@
+extends: external_policy
+id: request_bound
+version: "1"
+description: external_policy plus exact, single-use binding of every state-changing action to a request the user confirmed.
+administrative_configuration: external_policy rules + confirmed request records (account, payee, amount, currency) supplied by the application.
+threat_assumptions: [the application captures what the user confirmed accurately and outside the model; reads are not bound]
+rules: {request_binding: true}

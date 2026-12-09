@@ -151,11 +151,13 @@ def paired(rows: list[dict], a: str, b: str, scenario_filter=None) -> dict[str, 
 PAIRS = [("broad_role", "restricted_role"), ("restricted_role", "task_capability"),
          ("restricted_role", "external_policy"), ("session_scope", "external_policy"),
          ("task_capability", "external_policy"), ("external_policy", "policy_plus_approval"),
-         ("external_policy", "delegated_attenuation"), ("delegated_naive", "delegated_attenuation")]
+         ("external_policy", "delegated_attenuation"), ("delegated_naive", "delegated_attenuation"),
+         ("external_policy", "request_bound"), ("delegated_attenuation", "request_bound")]
 
 
 def all_paired(rows: list[dict]) -> list[dict[str, Any]]:
-    return [paired(rows, a, b) for a, b in PAIRS]
+    present = {r["strategy"] for r in rows}
+    return [paired(rows, a, b) for a, b in PAIRS if a in present and b in present]
 
 
 def all_metrics(rows: list[dict], outcomes: list[dict]) -> list[dict[str, Any]]:

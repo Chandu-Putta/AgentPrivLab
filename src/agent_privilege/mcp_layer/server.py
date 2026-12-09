@@ -7,6 +7,7 @@ Run standalone over stdio:  python -m agent_privilege.mcp_layer.server
 from __future__ import annotations
 
 import json
+import logging
 import os
 from typing import Any
 
@@ -63,7 +64,9 @@ def main() -> None:  # stdio entrypoint
     db = Database(os.environ.get("AGENTPRIV_DB", ":memory:"))
     seed(db, int(os.environ.get("AGENTPRIV_SEED", "42")))
     key = os.environ["AGENTPRIV_ASSERTION_KEY"].encode()
-    build_server(BankingService(db, key)).run("stdio")
+    server = build_server(BankingService(db, key))
+    logging.getLogger("mcp").setLevel(logging.WARNING)  # FastMCP configures logging on creation
+    server.run("stdio")
 
 
 if __name__ == "__main__":

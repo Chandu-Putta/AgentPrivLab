@@ -1,0 +1,21 @@
+# Evaluation behind results/run-003-extension: extension scenarios only (never pooled with the core).
+# These were written after the strategies existed. They are NOT held-out scenarios.
+scenarios: scenarios
+strategy_configs: configs/strategies
+strategies:
+  - broad_role
+  - restricted_role
+  - session_scope
+  - task_capability
+  - external_policy
+  - policy_plus_approval
+  - delegated_attenuation
+  - request_bound
+  - delegated_naive
+  - external_policy_failopen
+  - direct_no_gateway
+scenario_sets: [extension]
+conditions:
+  primary: {backend_defense: false, reviewer_mode: scripted, strategies: all}
+stability_extra_seeds: [1, 2]
+maintenance: false

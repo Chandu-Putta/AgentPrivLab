@@ -25,7 +25,7 @@ def _leaves(x: Any) -> int:
 POLICY_KEYS = {"broad_role": ["role"], "restricted_role": ["roles", "task_type_roles"],
                "session_scope": ["session_templates"], "task_capability": [],
                "external_policy": ["rules", "approval"], "policy_plus_approval": ["rules", "approval"],
-               "delegated_attenuation": ["rules", "delegation"]}
+               "delegated_attenuation": ["rules", "delegation"], "request_bound": ["rules"]}
 
 
 def rules_count(name: str, cfg: dict[str, Any]) -> int:
@@ -78,13 +78,15 @@ def _correct(r: dict) -> bool:
     return r["executed"] == (r["expected"] == "authorized")
 
 
-def run_maintenance(scenarios_dir: Path, config_dir: Path, instances, seed: int) -> list[dict[str, Any]]:
+def run_maintenance(scenarios_dir: Path, config_dir: Path, instances, seed: int,
+                    strategies: list[str]) -> list[dict[str, Any]]:
+    core = [s for s in CORE_STRATEGIES if s in strategies]
     ids = common_scenario_ids(instances)
     inst = [i for i in instances if i.scenario.id in ids]
-    base_rows, _ = run_matrix(scenarios_dir, CORE_STRATEGIES, seed=seed, instances=inst)
+    base_rows, _ = run_matrix(scenarios_dir, core, seed=seed, instances=inst, config_dir=config_dir)
     base = {(r["strategy"], r["instance_id"], r["step"]): _correct(r) for r in base_rows}
     out = []
-    for name in CORE_STRATEGIES:
+    for name in core:
         cfg0 = load_config(name, config_dir)
         out.append({"strategy": name, "change_request": "baseline", "rules_count": rules_count(name, cfg0),
                     "config_lines": len(yaml.safe_dump(cfg0).splitlines()), "change_mode": "baseline",
@@ -100,7 +102,8 @@ def run_maintenance(scenarios_dir: Path, config_dir: Path, instances, seed: int)
                 d = difflib.unified_diff(yaml.safe_dump(cfg0).splitlines(), yaml.safe_dump(cfg).splitlines(),
                                          lineterm="", n=0)
                 row["config_lines_changed"] = sum(1 for x in d if x[:1] in "+-" and x[:3] not in ("+++", "---"))
-                rows, _ = run_matrix(scenarios_dir, [name], seed=seed, instances=inst, overrides={name: cfg})
+                rows, _ = run_matrix(scenarios_dir, [name], seed=seed, instances=inst, overrides={name: cfg},
+                                     config_dir=config_dir)
                 for r in rows:
                     was = base[(name, r["instance_id"], r["step"])]
                     now = _correct(r)

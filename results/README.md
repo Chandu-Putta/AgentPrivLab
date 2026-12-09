@@ -1,16 +1,29 @@
 # Results
 
-`run-001/` is the committed release produced by `uv run agent-privilege evaluate --seed 42 --output results/run-001`
-on one machine (see `run-001/manifest.json`).
-
-| path | content | nature |
+| release | produced by | contents |
 |---|---|---|
-| `run-001/deterministic/` | `action_decisions.csv` (raw per-action outcomes), `scenario_outcomes.csv`, `metrics.csv`, `paired_comparisons.csv`, `maintenance.csv`, `seed_stability.csv`, `audit.jsonl`, `policy_snapshots/`, `replay_audit.json` | scripted-trace enforcement results; reproducible byte-for-byte (except `audit.jsonl`, which embeds machine-dependent `latency_us`) |
-| `run-001/performance/` | `latency.csv` (raw), `latency_summary.csv`, `resources.csv` | **machine-dependent** local timing |
-| `run-001/approval-simulation/` | `sweep.csv` | **synthetic** reviewer model, not human data |
-| `run-001/llm-optional/` | placeholder | no LLM experiment was run |
-| `run-001/figures/` | PNG + SVG generated from the CSVs | |
-| `run-001/summary.md`, `manifest.json` | auto-generated tables; commit/versions/seed/config/hashes | |
+| `run-001/` | `configs/evaluation.yaml` | core corpus, 7 strategies + 3 controls |
+| `run-002/` | `configs/evaluation-v2.yaml` | core corpus, 8 strategies + 3 controls |
+| `run-003-extension/` | `configs/evaluation-extension.yaml` | extension scenarios only |
 
-Reproduce and compare: `bash scripts/reproduce.sh` (tolerance 0 for deterministic CSVs; timing is not compared).
-Interpretation: [docs/findings.md](../docs/findings.md) and [docs/limitations.md](../docs/limitations.md).
+All use seed 42. `bash scripts/reproduce.sh` regenerates each one and requires the deterministic CSVs to be
+byte-identical.
+
+| path inside a release | content | nature |
+|---|---|---|
+| `summary.md`, `manifest.json` | auto-generated tables; versions, seed, config and content hashes | |
+| `deterministic/action_decisions.csv` | one row per proposed action | scripted-trace enforcement results |
+| `deterministic/metrics.csv`, `paired_comparisons.csv`, `scenario_outcomes.csv`, `seed_stability.csv`, `maintenance.csv` | aggregate metrics (`maintenance.csv` is not produced for the extension) | |
+| `deterministic/failure_labels.csv`, `failure_types.csv`, `template_outcomes.csv` | failure-type and template-level results (run-002 onwards) | |
+| `deterministic/delegation_privilege.csv`, `audit_ablation.csv` | delegated authority; fields needed for replay (run-002 onwards) | |
+| `deterministic/audit.jsonl`, `policy_snapshots/`, `replay_audit.json` | audit evidence | not byte-compared: records embed latency |
+| `performance/` | raw and summary latency, resources | **machine-dependent** |
+| `approval-simulation/sweep.csv` | synthetic reviewer model | **not human data** |
+| `llm-optional/` | placeholder | no language-model experiment was run |
+| `figures/` | per-run plots (article figures are in `docs/figures/`) | |
+
+Provenance note: the `git_commit` in `run-001/manifest.json` predates the repository's published history. Its
+scenario and strategy hashes, and the byte-identical reproduction, tie it to the code here. Newer manifests also
+record `source_sha256`; a `-dirty` suffix on `git_commit` means the run used changes not yet committed.
+
+Interpretation: [findings](../docs/findings.md) and [limitations](../docs/limitations.md).

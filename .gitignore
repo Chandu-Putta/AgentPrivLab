@@ -5,4 +5,5 @@ __pycache__/
 .hypothesis/
 results/reproduction/
 results/ci-run/
+.DS_Store
 *.egg-info/

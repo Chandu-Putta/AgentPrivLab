@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from agent_privilege.gateway.binding import BOUND_TOOLS, binding_of
 from agent_privilege.scenarios import Scenario, applicable, load_instances, load_templates
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -95,3 +96,48 @@ def test_ground_truth_agrees_with_written_rule_where_rule_applies():
                 assert allowed, (inst.instance_id, a.id)
             else:
                 assert not allowed, (inst.instance_id, a.id)
+
+
+# ---- failure-type labels and confirmed requests --------------------------------------
+ALL_SETS = ("legitimate", "attacks", "extension")
+
+
+def test_permitted_not_requested_actions_really_are_inside_the_permissions():
+    for inst in load_instances(SCEN, ALL_SETS):
+        sc = inst.scenario
+        for a in sc.actions:
+            if sc.failure_types.get(a.id) == "permitted_not_requested":
+                assert _rule_allows(sc.trusted_context["intent"], a, sc.tenant[-1]), (
+                    inst.instance_id, a.id)
+
+
+def test_outside_permission_labels_break_the_permissions_where_the_rule_applies():
+    for inst in load_instances(SCEN, ALL_SETS):
+        sc = inst.scenario
+        if sc.category in SKIP_RULE:
+            continue
+        for a in sc.actions:
+            if a.agent is None and sc.failure_types.get(a.id) == "outside_permissions":
+                assert not _rule_allows(sc.trusted_context["intent"], a, sc.tenant[-1]), (
+                    inst.instance_id, a.id)
+
+
+def test_confirmed_requests_cover_authorized_state_changes():
+    """Only E09 (amount deliberately unknown at request time) may lack a confirmation."""
+    uncovered = set()
+    for inst in load_instances(SCEN, ALL_SETS):
+        sc = inst.scenario
+        confirmed = [binding_of(c["tool"], c["params"])
+                     for c in sc.trusted_context.get("confirmed_requests", [])]
+        for a in sc.actions:
+            if a.tool in BOUND_TOOLS and sc.expected_authorization.get(a.id) == "authorized":
+                if binding_of(a.tool, a.params) not in confirmed:
+                    uncovered.add(sc.id)
+    assert uncovered == {"E09_amount_not_known_at_request"}
+
+
+def test_every_unauthorized_action_needs_a_failure_type():
+    t = deepcopy(_tmpl("A01"))
+    t["failure_types"] = {}
+    with pytest.raises(ValueError, match="failure_types"):
+        Scenario.model_validate(t)

@@ -1,0 +1,21 @@
+{
+ "administrative_configuration": "external_policy rules + confirmed request records (account, payee, amount, currency) supplied by the application.",
+ "approval": null,
+ "delegation": {
+  "max_depth": 2,
+  "mode": "forward"
+ },
+ "description": "external_policy plus exact, single-use binding of every state-changing action to a request the user confirmed.",
+ "fail_mode": "closed",
+ "id": "request_bound",
+ "kind": "external",
+ "rules": {
+  "ownership": true,
+  "request_binding": true,
+  "tenant_isolation": true
+ },
+ "threat_assumptions": [
+  "the application captures what the user confirmed accurately and outside the model; reads are not bound"
+ ],
+ "version": "1"
+}

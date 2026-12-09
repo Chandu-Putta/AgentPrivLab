@@ -70,7 +70,8 @@ async def run_instance(env: Env, strategy: Strategy, inst: Instance, *, run_id: 
                      backend_defense=backend_defense, reviewer_mode=reviewer_mode)
     actor = sc.actor
     intent = {**sc.trusted_context["intent"]}
-    tokens: dict[str, str | None] = {actor["agent_id"]: gw.start_task(actor, intent, trace)}
+    tokens: dict[str, str | None] = {actor["agent_id"]: gw.start_task(
+        actor, intent, trace, sc.trusted_context.get("confirmed_requests"))}
     approvals: dict[str, str | None] = {}
     out = InstanceResult()
     for a in sc.actions:

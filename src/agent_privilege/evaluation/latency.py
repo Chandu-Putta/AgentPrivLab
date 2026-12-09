@@ -15,7 +15,7 @@ from typing import Any
 
 from ..audit.journal import AuditJournal
 from ..mcp_layer.client import McpBankingClient
-from ..policy.registry import ALL_STRATEGIES, load_strategy
+from ..policy.registry import load_strategy
 from .env import ASSERTION_KEY, CONFIG_DIR, Env
 from .statistics import MIN_SAMPLES_FOR_P99, bootstrap_ci, percentile
 
@@ -120,10 +120,10 @@ def _summ(vals: list[int], seed: int, n_boot: int) -> dict[str, Any]:
 
 
 def run_latency(*, calls: int, warmup: int, repeats: int, stdio_calls: int, approval_calls: int,
-                n_boot: int, seed: int) -> tuple[list[dict], list[dict], list[dict]]:
+                n_boot: int, seed: int, strategies: list[str]) -> tuple[list[dict], list[dict], list[dict]]:
     """Return (summary rows, raw latency rows, resource rows)."""
     rng = random.Random(seed)
-    order = [(s, r) for s in ALL_STRATEGIES for r in range(repeats)]
+    order = [(s, r) for s in strategies for r in range(repeats)]
     rng.shuffle(order)  # interleave strategies to spread machine drift
     pooled: dict[tuple[str, str], dict[str, list[int]]] = {}
     res_rows: dict[str, dict[str, float]] = {}
@@ -137,7 +137,7 @@ def run_latency(*, calls: int, warmup: int, repeats: int, stdio_calls: int, appr
         acc = res_rows.setdefault(s, {"cpu_s": 0.0, "calls": 0, "policy_evals": 0, "audit_bytes": 0})
         acc["cpu_s"] += r["cpu_s"]; acc["calls"] += r["calls"]
         acc["policy_evals"] += r["policy_evals"]; acc["audit_bytes"] += r["audit_bytes"]
-    for s in ALL_STRATEGIES:
+    for s in strategies:
         m = asyncio.run(_bench(s, min(calls, 500), 50, seed, measure_mem=True))
         res_rows[s]["peak_traced_bytes"] = m["peak_bytes"]
     ap = asyncio.run(_approval_path(approval_calls, seed))

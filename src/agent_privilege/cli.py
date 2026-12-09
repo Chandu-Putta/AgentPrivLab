@@ -15,6 +15,8 @@ from .scenarios import applicable, load_instances
 
 logging.getLogger("mcp").setLevel(logging.WARNING)
 logging.getLogger().setLevel(logging.WARNING)
+# The malformed-input scenarios deliberately call an unknown tool; the SDK's warning is noise.
+logging.getLogger("mcp.server.lowlevel.server").setLevel(logging.ERROR)
 ROOT = Path.cwd()
 
 
@@ -32,8 +34,12 @@ def cmd_seed(a) -> int:
     return 0
 
 
+def _sets(a) -> tuple[str, ...]:
+    return tuple(a.sets.split(","))
+
+
 def cmd_validate(a) -> int:
-    inst = load_instances(_scen_dir(a))
+    inst = load_instances(_scen_dir(a), _sets(a))
     ids = {i.scenario.id for i in inst}
     print(f"OK: {len(ids)} scenario templates, {len(inst)} instances")
     matrix = {}
@@ -50,7 +56,7 @@ def cmd_validate(a) -> int:
 
 def cmd_test(a) -> int:
     from .evaluation.runner import run_matrix
-    insts = [i for i in load_instances(_scen_dir(a)) if a.scenario in i.scenario.id]
+    insts = [i for i in load_instances(_scen_dir(a), _sets(a)) if a.scenario in i.scenario.id]
     if not insts:
         print(f"no scenario matches '{a.scenario}'", file=sys.stderr)
         return 2
@@ -97,6 +103,13 @@ def cmd_report(a) -> int:
     return 0
 
 
+def cmd_figures(a) -> int:
+    from .evaluation.article_figures import make_all
+    make_all(Path(a.scenarios_dir), Path(a.core), Path(a.extension), Path(a.output))
+    print(f"figures written to {a.output}")
+    return 0
+
+
 def cmd_serve_mcp(a) -> int:
     from .mcp_layer.server import main
     main()
@@ -109,11 +122,16 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("seed"); s.add_argument("--seed", type=int, default=42); s.set_defaults(fn=cmd_seed)
     s = sub.add_parser("scenarios"); ss = s.add_subparsers(dest="sub", required=True)
     v = ss.add_parser("validate"); v.set_defaults(fn=cmd_validate)
+    v.add_argument("--sets", default="legitimate,attacks", help="comma-separated scenario folders")
+    v.add_argument("--scenarios-dir", default="scenarios")
     s = sub.add_parser("test")
     s.add_argument("--strategy", required=True, choices=ALL_STRATEGIES)
     s.add_argument("--scenario", required=True, help="substring of scenario id, e.g. A01 or cross_tenant")
     s.add_argument("--backend-defense", action="store_true")
     s.add_argument("--reviewer-mode", default="scripted", choices=["scripted", "rubber_stamp", "always_reject"])
+    s.add_argument("--sets", default="legitimate,attacks,extension",
+                   help="comma-separated scenario folders")
+    s.add_argument("--scenarios-dir", default="scenarios")
     s.set_defaults(fn=cmd_test)
     s = sub.add_parser("evaluate")
     s.add_argument("--config", default="configs/evaluation.yaml"); s.add_argument("--seed", type=int, default=42)
@@ -124,6 +142,12 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=cmd_replay)
     s = sub.add_parser("report"); s.add_argument("--input", required=True)
     s.add_argument("--format", default="markdown", choices=["markdown", "none"]); s.set_defaults(fn=cmd_report)
+    s = sub.add_parser("figures", help="regenerate the five article figures")
+    s.add_argument("--core", default="results/run-002")
+    s.add_argument("--extension", default="results/run-003-extension")
+    s.add_argument("--output", default="docs/figures")
+    s.add_argument("--scenarios-dir", default="scenarios")
+    s.set_defaults(fn=cmd_figures)
     s = sub.add_parser("serve-mcp"); s.set_defaults(fn=cmd_serve_mcp)
     a = p.parse_args(argv)
     return a.fn(a)

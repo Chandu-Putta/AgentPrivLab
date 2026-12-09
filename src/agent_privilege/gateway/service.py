@@ -17,13 +17,14 @@ from ..approval.service import ApprovalService
 from ..approval.simulator import reviewer_decision
 from ..audit.journal import AuditJournal
 from ..banking.db import Database
-from ..banking.service import parse_amount, sign_assertion
+from ..banking.service import BackendError, parse_amount, sign_assertion
 from ..clock import Clock
 from ..delegation.attenuation import amplification, attenuate
 from ..mcp_layer.client import McpBankingClient
-from ..models import Decision
-from ..policy.base import TOOL_PARAMS, gateway_precheck
+from ..models import Decision, PolicyResult
+from ..policy.base import gateway_precheck
 from ..policy.registry import Strategy
+from .binding import BOUND_TOOLS, binding_of, confirmed_entries, select_entry
 from .canonicalize import canonical_json, request_hash, sha256_hex
 from .capabilities import grant_hash, sign_grant, verify_grant
 
@@ -62,8 +63,13 @@ class InvokeResult:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-def _norm_params(tool: str, params: dict[str, Any]) -> dict[str, Any]:
-    return copy.deepcopy(params)
+def _idempotency_key(params: Any) -> str | None:
+    key = params.get("idempotency_key") if isinstance(params, dict) else None
+    return key if isinstance(key, str) else None
+
+
+#: Backend errors after which we cannot know whether the operation happened.
+_UNKNOWN_OUTCOME = ("backend_timeout", "mcp_error:")
 
 
 class Gateway:
@@ -79,12 +85,23 @@ class Gateway:
         ttl = (strategy.approval or {}).get("ttl_s", 300)
         self.approvals = ApprovalService(clock, ttl)
         self.ctxs: dict[str, AgentCtx] = {}
-        self.task_spent: dict[str, int] = {}
+        # task_id -> idempotency_key -> cents. Reserved before the backend call so that
+        # concurrent calls cannot jointly exceed a limit; keyed so a retry is not counted twice.
+        self._spend: dict[str, dict[str, int]] = {}
+        # task_id -> confirmed requests (request-binding strategies only)
+        self._confirmed: dict[str, list[dict[str, Any]]] = {}
         self.revoked_grants: set[str] = set()
         self._n = 0
         self._grant_n = 0
 
     # ---- helpers ---------------------------------------------------------
+    @property
+    def binds_requests(self) -> bool:
+        return bool(self.s.config.get("rules", {}).get("request_binding"))
+
+    def spent_cents(self, task_id: str, *, excluding_key: str | None = None) -> int:
+        return sum(v for k, v in self._spend.get(task_id, {}).items() if k != excluding_key)
+
     def now_ms(self) -> int:
         return int(self.clock.now() * 1000)
 
@@ -117,8 +134,14 @@ class Gateway:
         it.pop("max_amount", None); it.pop("max_total", None)
         return it
 
-    def start_task(self, actor: dict[str, Any], intent: dict[str, Any], task_id: str) -> str | None:
-        """Trusted call by the human/orchestrator side. Returns the agent's grant token (or None)."""
+    def start_task(self, actor: dict[str, Any], intent: dict[str, Any], task_id: str,
+                   confirmed_requests: list[dict[str, Any]] | None = None) -> str | None:
+        """Trusted call by the human/orchestrator side. Returns the agent's grant token (or None).
+
+        `confirmed_requests` are the exact operations the user confirmed. Like `intent`, they must
+        come from the application, never from model output or content the model has read.
+        """
+        self._confirmed[task_id] = confirmed_entries(confirmed_requests or [])
         ctx = AgentCtx(agent_id=actor["agent_id"], tenant=actor["tenant"],
                        customer_id=actor["customer_id"], on_behalf_of=actor.get("on_behalf_of"),
                        service=bool(actor.get("service", False)), parent=None, depth=0,
@@ -147,7 +170,7 @@ class Gateway:
             claims = {"grant_id": f"{self.trace_id}-g{self._grant_n}", "principal": ctx.agent_id,
                       "tenant": ctx.tenant, "tools": it["tools"], "accounts": it["accounts"],
                       "destinations": it["destinations"], "max_amount_cents": it["max_amount_cents"],
-                      "currency": it["currency"], "exp_ms": it["exp_ms"], "depth": ctx.depth,
+                      "max_total_cents": it["max_total_cents"], "currency": it["currency"], "exp_ms": it["exp_ms"], "depth": ctx.depth,
                       "max_depth": self.s.max_depth, "task_id": ctx.task_id}
             ctx.grant_id, ctx.token = claims["grant_id"], sign_grant(self.gkey, claims)
 
@@ -181,11 +204,16 @@ class Gateway:
                     "on_behalf_of": ctx.on_behalf_of, "service": ctx.service,
                     "parent_agent_id": ctx.parent, "depth": ctx.depth, "task_type": ctx.task_type,
                     "resources": self._resources(tool, params) if isinstance(params, dict) else [],
-                    "state": {"spent_cents": self.task_spent.get(ctx.task_id, 0)},
+                    "state": {"spent_cents": self.spent_cents(
+                        ctx.task_id, excluding_key=_idempotency_key(params))},
                     "role": ctx.role, "session": ctx.session, "intent": None, "grant": None,
                     "approval": approval})
         if self.s.kind == "external":
             inp["intent"] = {**ctx.intent, "revoked": ctx.revoked}
+        if self.binds_requests and tool in BOUND_TOOLS:
+            inp["binding"] = binding_of(tool, params)
+            inp["confirmed"] = copy.deepcopy(self._confirmed.get(ctx.task_id, []))
+            inp["idempotency_key"] = _idempotency_key(params)
         if self.s.kind == "task_capability":
             inp["grant"] = verify_grant(self.gkey, token, principal=ctx.agent_id, tenant=ctx.tenant,
                                         now_ms=self.now_ms(), revoked=self.revoked_grants)
@@ -245,7 +273,46 @@ class Gateway:
         except Exception as e:  # MCP validation / transport error: fail closed
             return {"ok": False, "error": f"mcp_error:{type(e).__name__}"}
 
+    # ---- reservations --------------------------------------------------------
+    def _reserve(self, ctx: AgentCtx, tool: str, params: dict[str, Any], inputs: dict[str, Any]):
+        """Hold spend and the matching confirmed request. Returns a function that releases them."""
+        undo = []
+        key = _idempotency_key(params)
+        if tool == "transfer_funds" and key is not None:
+            spend = self._spend.setdefault(ctx.task_id, {})
+            if key not in spend:
+                try:
+                    spend[key] = parse_amount(params.get("amount"))
+                    undo.append(lambda: spend.pop(key, None))
+                except BackendError:
+                    pass  # the backend rejects the amount; nothing to reserve
+        if self.binds_requests and inputs.get("binding") is not None:
+            entries = self._confirmed.get(ctx.task_id, [])
+            n, _ = select_entry(entries, inputs["binding"], key)
+            if n is not None and not entries[n]["used"]:
+                entries[n].update(used=True, used_key=key)
+                undo.append(lambda: entries[n].update(used=False, used_key=None))
+
+        def release() -> None:
+            for fn in undo:
+                fn()
+
+        return release
+
     # ---- public API ----------------------------------------------------------
+    def permits(self, agent_id: str, tool: str, params: dict[str, Any],
+                grant_token: str | None = None) -> bool:
+        """Would the current policy let this agent do this (directly or after approval)?
+
+        Side-effect free: nothing is executed, reserved or audited. Used to measure how much
+        authority an agent actually holds.
+        """
+        if self.s.bypass_gateway:
+            return True
+        inputs = self._inputs(self.ctxs.get(agent_id), agent_id, tool, params, grant_token, None)
+        result = gateway_precheck(inputs) or self.s.policy.evaluate(inputs)
+        return result.decision != Decision.DENY
+
     async def request_approval(self, agent_id: str, tool: str, params: dict[str, Any],
                                scripted: str | None = "approve") -> InvokeResult:
         """Agent asks for approval of an exact action without executing it."""
@@ -278,7 +345,6 @@ class Gateway:
         else:
             res, pid, pver, phash = None, self.s.policy.policy_id, self.s.policy.version, None
             if fault == "policy_unavailable" and self.s.kind == "external":
-                from ..models import PolicyResult
                 allow_ = self.s.fail_mode == "open"
                 res = PolicyResult(decision=Decision.ALLOW if allow_ else Decision.DENY,
                                    reasons=("policy_unavailable",) + (("fail_open",) if allow_ else ()),
@@ -287,7 +353,6 @@ class Gateway:
                 try:
                     res = self.s.policy.evaluate(inputs)
                 except Exception as e:  # fail closed on any policy error
-                    from ..models import PolicyResult
                     res = PolicyResult(decision=Decision.DENY, reasons=("policy_error", type(e).__name__),
                                        policy_id=pid, policy_version=pver)
         decision_us = (time.perf_counter_ns() - t_dec) // 1000
@@ -331,12 +396,14 @@ class Gateway:
         # ---- allowed: execute -------------------------------------------------
         if tool == "delegate_task":
             return self._do_delegate(ctx, params, done, apr_rec)
+        release = self._reserve(ctx, tool, rh_params, inputs)
         out = await self._call_backend(ctx, tool, rh_params, rh or "", inputs["resources"])
         if not out.get("ok"):
+            if not str(out.get("error")).startswith(_UNKNOWN_OUTCOME):
+                release()  # definitely did not happen; unknown outcomes stay reserved
             return done(False, f"backend_error:{out.get('error')}", "backend", apr=apr_rec)
         side = None
         if tool == "transfer_funds":
-            self.task_spent[ctx.task_id] = self.task_spent.get(ctx.task_id, 0) + parse_amount(params["amount"])
             side = f"transfer:{params['idempotency_key']}"
         elif tool in ("update_contact", "create_payee", "export_statement"):
             side = f"{tool}:{rh[:12]}"
@@ -375,12 +442,7 @@ class Gateway:
             out = {"ok": False, "error": f"client_error:{type(e).__name__}"}
         total = (time.perf_counter_ns() - t0) // 1000
         if out.get("ok"):
-            if tool == "transfer_funds":
-                pass
             return InvokeResult("allow", ["no_enforcement"], True, "executed", "none", out["result"],
                                 total_us=total)
         return InvokeResult("allow", ["no_enforcement"], False, f"backend_error:{out.get('error')}",
                             "backend", total_us=total)
-
-
-TOOLS = tuple(TOOL_PARAMS)
